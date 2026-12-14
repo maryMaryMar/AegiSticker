@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AegiSticker</string>
+
+    <string name="action_new_pack">New pack</string>
+    <string name="action_sample_pack">Generate Sample Pack</string>
+    <string name="action_add_to_whatsapp">Add to WhatsApp</string>
+    <string name="action_add_media">Add images / videos</string>
+    <string name="action_validate">Validate pack</string>
+    <string name="action_delete_pack">Delete pack</string>
+
+    <string name="empty_title">No sticker packs yet</string>
+    <string name="empty_body">Create a pack and add between 3 and 30 stickers (512 × 512 WebP). Then send it to WhatsApp.</string>
+
+    <plurals name="label_sticker_count">
+        <item quantity="one">%1$d / %2$d sticker</item>
+        <item quantity="other">%1$d / %2$d stickers</item>
+    </plurals>
+    <string name="label_animated">ANIMATED</string>
+    <string name="label_static">STATIC</string>
+    <string name="label_animated_sticker">ANIM</string>
+    <plurals name="label_added">
+        <item quantity="one">Added %1$d sticker</item>
+        <item quantity="other">Added %1$d stickers</item>
+    </plurals>
+
+    <string name="status_needs_stickers">Add at least 3 stickers to enable WhatsApp</string>
+    <string name="status_tray_missing">Tray icon is missing</string>
+    <string name="pack_summary">%1$s · %2$s</string>
+
+    <string name="dialog_new_pack_title">New sticker pack</string>
+    <string name="dialog_name_hint">Pack name</string>
+    <string name="dialog_create">Create</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="dialog_close">Close</string>
+    <string name="dialog_delete_title">Delete pack?</string>
+    <string name="dialog_delete_message">This removes every sticker of this pack from this device. It cannot be undone.</string>
+    <string name="dialog_delete_confirm">Delete</string>
+
+    <string name="msg_pack_created">Pack created</string>
+    <string name="msg_pack_deleted">Pack deleted</string>
+    <string name="msg_name_required">Enter a pack name</string>
+    <string name="msg_whatsapp_missing">WhatsApp is not installed (or is not visible to this app)</string>
+    <string name="msg_need_three">Add at least 3 stickers first</string>
+    <plurals name="msg_max_stickers">
+        <item quantity="one">A pack can hold at most %1$d sticker</item>
+        <item quantity="other">A pack can hold at most %1$d stickers</item>
+    </plurals>
+    <string name="msg_generating">Generating sample pack…</string>
+    <string name="msg_creating_pack">Creating pack…</string>
+    <string name="msg_validating">Validating pack…</string>
+    <string name="label_animated_info">Animated · %1$d ms</string>
+    <string name="label_static_info">Static · %1$d KB</string>
+    <string name="dialog_remove_sticker_title">Remove sticker?</string>
+    <string name="dialog_remove_sticker_message">The sticker file is deleted from this pack.</string>
+    <string name="dialog_remove">Remove</string>
+    <string name="msg_converting">Converting %1$d of %2$d…</string>
+    <plurals name="msg_import_failed">
+        <item quantity="one">%1$d item could not be converted</item>
+        <item quantity="other">%1$d items could not be converted</item>
+    </plurals>
+    <string name="msg_import_empty">Nothing was imported</string>
+    <string name="msg_reload_failed">Could not load the pack</string>
+
+    <string name="validation_title">Pack validation</string>
+    <string name="validation_ok">This pack is valid and ready for WhatsApp.</string>
+    <plurals name="validation_failed">
+        <item quantity="one">This pack has %1$d issue:</item>
+        <item quantity="other">This pack has %1$d issues:</item>
+    </plurals>
+
+    <string name="cd_pack_icon">Pack icon</string>
+    <string name="cd_sticker">Sticker preview</string>
+    <string name="cd_back">Back</string>
+
+</resources>
