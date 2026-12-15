@@ -9,6 +9,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.text.TextUtils
+import android.util.Log
 import com.aegisticker.app.StickerContract
 import com.aegisticker.app.data.PackRepository
 import com.aegisticker.app.data.StickerPack
@@ -50,15 +51,25 @@ class StickerContentProvider : ContentProvider() {
         sortOrder: String?,
     ): Cursor {
         val packs = repository ?: throw IllegalStateException("Provider is not ready")
-        return when (matcher.match(uri)) {
+        val matchCode = matcher.match(uri)
+        Log.d(
+            TAG,
+            "query $uri (code=$matchCode, projection=${projection?.joinToString()}, selection=$selection)",
+        )
+        val cursor = when (matchCode) {
             METADATA_CODE -> packInfoCursor(uri, packs.listPacks())
             METADATA_CODE_FOR_SINGLE_PACK -> {
                 val identifier = uri.lastPathSegment.orEmpty()
                 packInfoCursor(uri, listOfNotNull(packs.getPack(identifier)))
             }
             STICKERS_CODE -> stickerCursor(uri, uri.lastPathSegment.orEmpty(), packs)
-            else -> throw IllegalArgumentException("Unknown URI: $uri")
+            else -> {
+                Log.w(TAG, "query: unknown URI $uri")
+                throw IllegalArgumentException("Unknown URI: $uri")
+            }
         }
+        Log.d(TAG, "query $uri -> ${cursor.count} row(s)")
+        return cursor
     }
 
     override fun getType(uri: Uri): String = when (matcher.match(uri)) {
@@ -71,8 +82,14 @@ class StickerContentProvider : ContentProvider() {
     }
 
     override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor? {
-        if (matcher.match(uri) != STICKERS_ASSET_CODE) return null
-        return getAsset(uri)
+        Log.d(TAG, "openAssetFile $uri (mode=$mode)")
+        if (matcher.match(uri) != STICKERS_ASSET_CODE) {
+            Log.w(TAG, "openAssetFile: not a sticker asset URI: $uri")
+            return null
+        }
+        return runCatching { getAsset(uri) }
+            .onFailure { failure -> Log.w(TAG, "openAssetFile failed for $uri", failure) }
+            .getOrNull()
     }
 
     private fun packInfoCursor(uri: Uri, stickerPacks: List<StickerPack>): Cursor {
@@ -116,26 +133,30 @@ class StickerContentProvider : ContentProvider() {
     }
 
     private fun stickerCursor(uri: Uri, identifier: String, packs: PackRepository): Cursor {
+        // Published WhatsApp columns only: sticker_file_name, sticker_emoji and
+        // sticker_accessibility_text. A sound file column is not part of that contract, so
+        // it is deliberately omitted to keep the cursor exactly as the consumer expects.
         val cursor = MatrixCursor(
             arrayOf(
                 STICKER_FILE_NAME_IN_QUERY,
                 STICKER_FILE_EMOJI_IN_QUERY,
                 STICKER_FILE_ACCESSIBILITY_TEXT_IN_QUERY,
-                STICKER_SOUND_FILE_NAME_IN_QUERY,
             ),
         )
         val pack = packs.getPack(identifier)
-        if (pack != null) {
+        if (pack == null) {
+            Log.w(TAG, "stickers query for an unknown pack: $identifier")
+        } else {
             for (sticker in pack.stickers) {
                 cursor.addRow(
                     arrayOf(
                         sticker.fileName,
                         TextUtils.join(",", sticker.emojis),
                         sticker.accessibilityText,
-                        null,
                     ),
                 )
             }
+            Log.d(TAG, "stickers for $identifier: ${pack.stickers.size} row(s)")
         }
         cursor.setNotificationUri(context?.contentResolver, uri)
         return cursor
@@ -153,13 +174,20 @@ class StickerContentProvider : ContentProvider() {
             throw IllegalArgumentException("Empty path segment in $uri")
         }
 
-        val pack = packs.getPack(identifier) ?: return null
+        val pack = packs.getPack(identifier) ?: run {
+            Log.w(TAG, "asset for an unknown pack: $identifier")
+            return null
+        }
         val file = when (fileName) {
             pack.trayImageFile -> packs.trayFile(pack)
             else -> packs.stickerFile(identifier, fileName)
-        } ?: return null
+        } ?: run {
+            Log.w(TAG, "asset $identifier/$fileName does not exist")
+            return null
+        }
 
         val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        Log.d(TAG, "serving $identifier/$fileName (${file.length()} bytes)")
         return AssetFileDescriptor(descriptor, 0L, file.length())
     }
 
@@ -201,7 +229,8 @@ class StickerContentProvider : ContentProvider() {
         const val STICKER_FILE_NAME_IN_QUERY = "sticker_file_name"
         const val STICKER_FILE_EMOJI_IN_QUERY = "sticker_emoji"
         const val STICKER_FILE_ACCESSIBILITY_TEXT_IN_QUERY = "sticker_accessibility_text"
-        const val STICKER_SOUND_FILE_NAME_IN_QUERY = "sticker_sound_file_name"
+
+        private const val TAG = "StickerContentProvider"
 
         private const val METADATA = "metadata"
         private const val STICKERS = "stickers"

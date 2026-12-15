@@ -1,5 +1,7 @@
 package com.aegisticker.app
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -45,6 +47,15 @@ class PackDetailActivity : AppCompatActivity() {
     private val pickMedia = registerForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(StickerSpec.MAX_STICKERS_PER_PACK),
     ) { uris -> if (uris.isNotEmpty()) importMedia(uris) }
+
+    /**
+     * WhatsApp requires startActivityForResult: it verifies the sticker pack authority
+     * against Activity.getCallingPackage and returns validation errors through the result
+     * intent extra [StickerContract.EXTRA_VALIDATION_ERROR].
+     */
+    private val addStickerPack = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result -> onAddStickerPackResult(result.resultCode, result.data) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -299,8 +310,37 @@ class PackDetailActivity : AppCompatActivity() {
                 showValidationReport(report)
                 return@launch
             }
-            if (!WhatsAppIntents.launch(this@PackDetailActivity, currentPack)) {
+            val intent = WhatsAppIntents.resolveIntent(this@PackDetailActivity, currentPack)
+                ?: return@launch
+            try {
+                addStickerPack.launch(intent)
+            } catch (_: ActivityNotFoundException) {
                 toast(getString(R.string.msg_whatsapp_missing))
+            }
+        }
+    }
+
+    /**
+     * WhatsApp answers RESULT_CANCELED for a dismissed dialog and for a refused pack. A
+     * refused pack also carries the reason in [StickerContract.EXTRA_VALIDATION_ERROR], which
+     * is the only way to see what WhatsApp disliked, so it is shown in a dialog.
+     */
+    private fun onAddStickerPackResult(resultCode: Int, data: Intent?) {
+        when (resultCode) {
+            Activity.RESULT_OK -> toast(getString(R.string.msg_whatsapp_added))
+            else -> {
+                val validationError = data
+                    ?.getStringExtra(StickerContract.EXTRA_VALIDATION_ERROR)
+                    ?.takeIf { it.isNotBlank() }
+                if (validationError != null) {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.dialog_whatsapp_error_title)
+                        .setMessage(validationError)
+                        .setPositiveButton(R.string.dialog_close, null)
+                        .show()
+                } else {
+                    toast(getString(R.string.msg_whatsapp_cancelled))
+                }
             }
         }
     }

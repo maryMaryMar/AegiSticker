@@ -1,13 +1,12 @@
 package com.aegisticker.app.util
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.aegisticker.app.StickerContract
 import com.aegisticker.app.data.StickerPack
 
-/** Launches WhatsApp's official "add sticker pack" hand-off. */
+/** Builds the official WhatsApp "add sticker pack" hand-off intent. */
 object WhatsAppIntents {
 
     private const val TAG = "WhatsAppIntents"
@@ -33,35 +32,29 @@ object WhatsAppIntents {
         }
 
     /**
-     * Tries the consumer app, then WhatsApp Business. When neither package resolves the
-     * action, the implicit intent is still attempted as a last resort. Returns false (and
-     * logs why) when WhatsApp is missing or refuses every variant.
+     * Resolves the intent that must be handed to an
+     * [androidx.activity.result.ActivityResultLauncher].
+     *
+     * WhatsApp checks [android.app.Activity.getCallingPackage] against the sticker pack
+     * authority, so the intent has to be launched with `startActivityForResult`:
+     * FLAG_ACTIVITY_NEW_TASK is never added, because it clears the caller identity and
+     * WhatsApp then refuses the pack without reporting why.
+     *
+     * Tries the consumer app, then WhatsApp Business, then the implicit intent. Never
+     * returns null so the caller can always report a missing WhatsApp via
+     * ActivityNotFoundException.
      */
-    fun launch(context: Context, pack: StickerPack): Boolean {
-        val baseIntent = prepare(context, enableStickerPackIntent(pack))
+    fun resolveIntent(context: Context, pack: StickerPack): Intent? {
+        val baseIntent = enableStickerPackIntent(pack)
+        val packageManager = context.packageManager
         for (packageName in WHATSAPP_PACKAGES) {
-            val intent = prepare(context, Intent(baseIntent).setPackage(packageName))
-            if (intent.resolveActivity(context.packageManager) == null) continue
-            if (start(context, intent, packageName)) return true
-        }
-        return start(context, baseIntent, null)
-    }
-
-    /**
-     * An Activity resolves the intent on its own task, so no flag is added there; only a
-     * non-Activity context (service, receiver, application) needs FLAG_ACTIVITY_NEW_TASK.
-     */
-    private fun prepare(context: Context, intent: Intent): Intent =
-        if (context is Activity) intent else intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-    private fun start(context: Context, intent: Intent, packageName: String?): Boolean =
-        runCatching { context.startActivity(intent) }
-            .onFailure { failure ->
-                Log.w(
-                    TAG,
-                    "Could not hand the sticker pack to ${packageName ?: "WhatsApp (implicit)"}",
-                    failure,
-                )
+            val explicitIntent = Intent(baseIntent).setPackage(packageName)
+            if (explicitIntent.resolveActivity(packageManager) != null) {
+                Log.d(TAG, "Resolved $packageName for pack ${pack.identifier}")
+                return explicitIntent
             }
-            .isSuccess
+        }
+        Log.d(TAG, "No WhatsApp package resolves the action; using the implicit intent")
+        return baseIntent
+    }
 }

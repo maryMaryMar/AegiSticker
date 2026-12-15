@@ -37,8 +37,8 @@ file per sticker (`1.webp`, `2.webp`, ...). A pack holds between 3 and 30 sticke
   stickers, one drawn animated sticker and a tray icon, all built locally).
 - **Pack detail**: sticker grid, media picker (system Photo Picker, no runtime permissions),
   tap a sticker to preview it, long press to remove it, `Validate pack` and `Delete pack` in
-  the overflow menu, and `Add to WhatsApp` which launches
-  `com.whatsapp.intent.action.ENABLE_STICKER_PACK`.
+  the overflow menu, and `Add to WhatsApp`, which starts
+  `com.whatsapp.intent.action.ENABLE_STICKER_PACK` with `startActivityForResult`.
 
 ## WhatsApp integration
 
@@ -53,6 +53,12 @@ file per sticker (`1.webp`, `2.webp`, ...). A pack holds between 3 and 30 sticke
 
 `AndroidManifest.xml` declares `<queries>` for `com.whatsapp` and `com.whatsapp.w4b` and the
 provider is guarded by `android:readPermission="com.whatsapp.sticker.READ"`.
+
+The hand-off uses an `ActivityResultLauncher`, never `startActivity`. WhatsApp compares the
+sticker pack authority with `Activity.getCallingPackage`, which is only set by
+`startActivityForResult`, so the intent is resolved without `FLAG_ACTIVITY_NEW_TASK`
+(`WhatsAppIntents.resolveIntent`). On `RESULT_CANCELED`, the reason WhatsApp gives in the
+`validation_error` extra is shown in a dialog; `RESULT_OK` means the pack was added.
 
 ## Code map
 

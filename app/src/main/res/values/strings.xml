@@ -41,6 +41,9 @@
     <string name="msg_pack_deleted">Pack deleted</string>
     <string name="msg_name_required">Enter a pack name</string>
     <string name="msg_whatsapp_missing">WhatsApp is not installed (or is not visible to this app)</string>
+    <string name="msg_whatsapp_added">Sticker pack added to WhatsApp!</string>
+    <string name="msg_whatsapp_cancelled">WhatsApp did not add the pack</string>
+    <string name="dialog_whatsapp_error_title">WhatsApp rejected the pack</string>
     <string name="msg_need_three">Add at least 3 stickers first</string>
     <plurals name="msg_max_stickers">
         <item quantity="one">A pack can hold at most %1$d sticker</item>

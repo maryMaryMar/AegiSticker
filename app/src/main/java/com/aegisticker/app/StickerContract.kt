@@ -20,5 +20,8 @@ object StickerContract {
     const val EXTRA_STICKER_PACK_AUTHORITY = "sticker_pack_authority"
     const val EXTRA_STICKER_PACK_NAME = "sticker_pack_name"
 
+    /** Set by WhatsApp in the result intent when it refuses a pack (RESULT_CANCELED). */
+    const val EXTRA_VALIDATION_ERROR = "validation_error"
+
     fun metadataUri(): String = "content://$AUTHORITY/$METADATA"
 }
