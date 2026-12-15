@@ -63,7 +63,7 @@ class StickerValidatorTest {
     }
 
     @Test
-    fun `animated sticker above 500 KB or 6 s is rejected`() {
+    fun `animated sticker above 500 KB or the 5 s limit is rejected`() {
         val tooBig = StickerValidator.validateAnimatedSticker(
             512,
             512,
@@ -80,7 +80,7 @@ class StickerValidatorTest {
             StickerSpec.MAX_ANIMATED_DURATION_MS + 1L,
         )
         assertEquals(1, tooLong.size)
-        assertTrue(tooLong.single().contains("6000 ms"))
+        assertTrue(tooLong.single().contains("${StickerSpec.MAX_ANIMATED_DURATION_MS} ms"))
     }
 
     @Test

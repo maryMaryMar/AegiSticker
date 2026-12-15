@@ -209,6 +209,11 @@ class PackDetailActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Converts one picked Uri. [PackRepository] then harmonises the pack: an image that joins
+     * an animated pack is stored as a 2-frame animation, and a video promotes the static
+     * stickers already in the pack. WhatsApp refuses packs that mix both kinds.
+     */
     private fun convertAndStore(identifier: String, uri: Uri) {
         val mimeType = contentResolver.getType(uri).orEmpty()
         if (mimeType.startsWith("video/")) {

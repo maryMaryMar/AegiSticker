@@ -99,8 +99,10 @@ class StickerContentProvider : ContentProvider() {
                 .add(pack.name)
                 .add(pack.publisher)
                 .add(pack.trayImageFile)
-                .add(null)
-                .add(null)
+                // The official WhatsApp sample sends empty strings, never null, for the
+                // store links when the stickers do not have them.
+                .add("")
+                .add("")
                 .add(pack.publisherEmail)
                 .add(pack.publisherWebsite)
                 .add(pack.privacyPolicyWebsite)

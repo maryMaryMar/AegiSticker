@@ -25,7 +25,7 @@ Distribution targets: `minSdk 29`, `compileSdk 35`, `targetSdk 35`, package
 | Media | Result |
 | --- | --- |
 | Image (JPEG/PNG/WebP/HEIF/GIF) | 512x512 static WebP, ≤ 100 KB |
-| Video | 512x512 animated WebP, ≤ 500 KB, 15 fps, ≤ 6 s |
+| Video | 512x512 animated WebP, ≤ 500 KB, 10 fps, ≤ 5 s |
 | Pack tray icon | 96x96 PNG generated on device |
 
 Packs are stored in `filesDir/packs/<identifier>/` as `pack.json`, `tray.png` and one WebP

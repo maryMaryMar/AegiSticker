@@ -3,6 +3,7 @@ package com.aegisticker.app.data
 import android.content.Context
 import android.net.Uri
 import com.aegisticker.app.StickerContract
+import com.aegisticker.app.media.AnimatedWebpEncoder
 import com.aegisticker.app.media.TrayIconGenerator
 import com.aegisticker.app.media.WebpChunks
 import com.aegisticker.app.validation.StickerSpec
@@ -80,25 +81,43 @@ class PackRepository(private val context: Context) {
         require(pack.stickers.size < StickerSpec.MAX_STICKERS_PER_PACK) {
             "A sticker pack can hold at most ${StickerSpec.MAX_STICKERS_PER_PACK} stickers"
         }
-        val dimensions = WebpChunks.imageDimensions(webpBytes)
+
+        // WhatsApp rejects a pack flagged animated_sticker_pack=1 if any sticker is static,
+        // so a pack may never mix both kinds. A video promotes the stickers already stored;
+        // an image joins an animated pack as a 2-frame animation.
+        val currentPack = if (animated && !pack.animated) {
+            promoteStickersToAnimated(identifier) ?: pack
+        } else {
+            pack
+        }
+        var payload = webpBytes
+        var stickerAnimated = animated
+        var stickerDurationMs = durationMs
+        if (currentPack.animated && !animated) {
+            payload = AnimatedWebpEncoder.wrapStaticAsAnimated(webpBytes)
+            stickerAnimated = true
+            stickerDurationMs = StickerSpec.STATIC_ANIMATION_DURATION_MS
+        }
+
+        val dimensions = WebpChunks.imageDimensions(payload)
             ?: error("The sticker data is not a readable WebP file")
 
         val directory = packDir(identifier)
         val fileName = nextStickerFileName(directory)
         val target = File(directory, fileName)
-        target.writeBytes(webpBytes)
+        target.writeBytes(payload)
 
         return try {
             val sticker = Sticker(
                 fileName = fileName,
-                animated = animated,
-                sizeBytes = webpBytes.size.toLong(),
+                animated = stickerAnimated,
+                sizeBytes = payload.size.toLong(),
                 width = dimensions[0],
                 height = dimensions[1],
-                durationMs = durationMs,
+                durationMs = stickerDurationMs,
                 emojis = emojis,
             )
-            val updated = pack.withStickers(pack.stickers + sticker)
+            val updated = currentPack.withStickers(currentPack.stickers + sticker)
             writePack(updated)
             notifyProvider()
             updated
@@ -106,6 +125,49 @@ class PackRepository(private val context: Context) {
             target.delete()
             throw failure
         }
+    }
+
+    /**
+     * Rewrites every static sticker of a pack as a 2-frame animated WebP, keeping each file
+     * name. All frames are prepared in memory first so a failure cannot leave a half-migrated
+     * pack behind.
+     */
+    @Synchronized
+    fun promoteStickersToAnimated(identifier: String): StickerPack? {
+        val pack = getPack(identifier) ?: return null
+        if (pack.stickers.all { it.animated }) return pack
+
+        val directory = packDir(identifier)
+        val rewritten = ArrayList<Pair<File, ByteArray>>(pack.stickers.size)
+        val stickers = pack.stickers.map { sticker ->
+            if (sticker.animated) return@map sticker
+            val file = File(directory, sticker.fileName)
+            val current = file.readBytes()
+            // A pack.json that lies about a file must not break the migration.
+            val alreadyAnimated = WebpChunks.isAnimated(current)
+            val bytes = if (alreadyAnimated) {
+                current
+            } else {
+                AnimatedWebpEncoder.wrapStaticAsAnimated(current)
+            }
+            if (!alreadyAnimated) rewritten += file to bytes
+            sticker.copy(
+                animated = true,
+                sizeBytes = bytes.size.toLong(),
+                durationMs = if (alreadyAnimated) {
+                    sticker.durationMs
+                } else {
+                    StickerSpec.STATIC_ANIMATION_DURATION_MS
+                },
+            )
+        }
+        if (rewritten.isEmpty()) return pack
+
+        rewritten.forEach { (file, bytes) -> file.writeBytes(bytes) }
+        val updated = pack.withStickers(stickers)
+        writePack(updated)
+        notifyProvider()
+        return updated
     }
 
     @Synchronized

@@ -275,6 +275,41 @@ class AnimatedWebpEncoderTest {
         assertTrue(failure.isFailure)
     }
 
+    // ---- static -> animated promotion ------------------------------------------------
+
+    @Test
+    fun `wrapping a static webp yields two 500 ms frames of the same picture`() {
+        val static = loadFixture("static_alpha.webp")
+        val animated = AnimatedWebpEncoder.wrapStaticAsAnimated(static)
+
+        assertTrue(WebpChunks.isWebp(animated))
+        assertTrue(WebpChunks.isAnimated(animated))
+        assertArrayEquals(intArrayOf(512, 512), WebpChunks.imageDimensions(animated))
+        assertTrue(WebpChunks.containsAlpha(animated))
+
+        val chunks = parseChunks(animated)
+        assertEquals(listOf("VP8X", "ANIM", "ANMF", "ANMF"), chunks.map { it.id })
+        val frames = chunks.filter { it.id == "ANMF" }
+        assertEquals(listOf(500, 500), frames.map { u24(animated, it.payloadOffset + 12) })
+        assertEquals(1000, frames.sumOf { u24(animated, it.payloadOffset + 12) })
+        // The image payload is copied verbatim: no re-compression, no quality loss.
+        val expectedChunks = WebpChunks.extractImageChunks(static)
+        for (frame in frames) {
+            assertEquals(16 + expectedChunks.size, frame.size)
+            assertArrayEquals(
+                expectedChunks,
+                animated.copyOfRange(frame.payloadOffset + 16, frame.payloadOffset + 16 + expectedChunks.size),
+            )
+        }
+    }
+
+    @Test
+    fun `wrapping an already animated webp or a non webp buffer fails`() {
+        val animated = AnimatedWebpEncoder.wrapStaticAsAnimated(loadFixture("static_rgb.webp"))
+        assertTrue(runCatching { AnimatedWebpEncoder.wrapStaticAsAnimated(animated) }.isFailure)
+        assertTrue(runCatching { AnimatedWebpEncoder.wrapStaticAsAnimated(ByteArray(32)) }.isFailure)
+    }
+
     // ---- artefact for external decoding -------------------------------------------------
 
     @Test

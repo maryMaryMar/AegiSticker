@@ -13,10 +13,11 @@ import kotlin.math.min
 /**
  * Turns a video into a 512x512 animated WebP sticker, entirely on device.
  *
- * Frames are sampled with [MediaMetadataRetriever] at 15 fps (max ~6 s) and encoded through
- * `Bitmap.compress`, then muxed with the pure-Kotlin [AnimatedWebpEncoder]. The quality of
- * every frame is adapted so the final file stays under 500 KB; if that is not enough the
- * frame rate is halved (and halved again) while keeping the original duration.
+ * Frames are sampled with [MediaMetadataRetriever] at [StickerSpec.ANIMATED_FPS] (max 5 s
+ * and 50 frames) already scaled down to 512x512, and encoded through `Bitmap.compress`.
+ * The muxer is the pure-Kotlin [AnimatedWebpEncoder]. Quality is adapted per frame so the
+ * final file stays under 500 KB; if that is not enough the frame rate is halved (and halved
+ * again) while keeping the original duration.
  */
 class VideoStickerEncoder(private val context: Context) {
 
@@ -53,16 +54,20 @@ class VideoStickerEncoder(private val context: Context) {
             val overhead = 64 + 24 * frameCount
             val budgetPerFrame = ((maxBytes - overhead) / frameCount).coerceAtLeast(768)
 
+            var quality = if (budgetPerFrame < LOW_BUDGET_THRESHOLD_BYTES) {
+                LOW_START_QUALITY
+            } else {
+                START_QUALITY
+            }
             val chunks = ArrayList<ByteArray>(frameCount)
             for (index in 0 until frameCount) {
                 val timeUs = index * clipMs * 1000L / frameCount
-                val raw = retriever.getFrameAtTime(
-                    timeUs,
-                    MediaMetadataRetriever.OPTION_CLOSEST,
-                ) ?: continue
+                val raw = retrieveFrame(retriever, timeUs) ?: continue
                 val frame = prepareFrame(raw, rotation, encodedWidth, encodedHeight)
                 try {
-                    chunks += compressFrameWithinBudget(frame, budgetPerFrame)
+                    val compressed = compressFrameWithinBudget(frame, budgetPerFrame, quality)
+                    quality = compressed.quality
+                    chunks += compressed.chunks
                 } finally {
                     frame.recycle()
                 }
@@ -74,6 +79,24 @@ class VideoStickerEncoder(private val context: Context) {
             retriever.release()
         }
     }
+
+    /**
+     * Decodes a frame already scaled to sticker size. Without this the retriever materialises
+     * a full 1080p/4K bitmap for every single frame, which is what made encoding slow and
+     * memory hungry. Older decoders may return null, so the full-size call is the fallback.
+     */
+    private fun retrieveFrame(retriever: MediaMetadataRetriever, timeUs: Long): Bitmap? {
+        val scaled = runCatching {
+            retriever.getScaledFrameAtTime(
+                timeUs,
+                MediaMetadataRetriever.OPTION_CLOSEST,
+                StickerSpec.STICKER_SIZE,
+                StickerSpec.STICKER_SIZE,
+            )
+        }.getOrNull()
+        return scaled ?: retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+    }
+
 
     /**
      * Returns a single live 512x512 bitmap. The frame from the retriever is always recycled
@@ -112,16 +135,37 @@ class VideoStickerEncoder(private val context: Context) {
         return if (alreadyUpright) 0 else rotation
     }
 
-    private fun compressFrameWithinBudget(bitmap: Bitmap, budgetBytes: Int): ByteArray {
+    /**
+     * Compresses [bitmap] starting at [startQuality] instead of walking the whole ladder on
+     * every frame. Only when the result overruns the per-frame budget by more than
+     * [BUDGET_TOLERANCE] does it step down, which is what keeps the number of
+     * `Bitmap.compress` calls near one per frame. The quality that produced the returned
+     * chunks is handed back so the next frame can start from it.
+     */
+    private fun compressFrameWithinBudget(
+        bitmap: Bitmap,
+        budgetBytes: Int,
+        startQuality: Int,
+    ): CompressedFrame {
+        val limit = (budgetBytes * BUDGET_TOLERANCE).toInt()
+        var quality = startQuality
         var smallest = ByteArray(0)
-        for (quality in FRAME_QUALITY_LADDER) {
-            val webp = StickerBitmapOps.compressToWebp(bitmap, quality)
-            val chunks = WebpChunks.extractImageChunks(webp)
-            if (chunks.size <= budgetBytes) return chunks
-            if (smallest.isEmpty() || chunks.size < smallest.size) smallest = chunks
+        var smallestQuality = quality
+        while (true) {
+            val chunks = WebpChunks.extractImageChunks(
+                StickerBitmapOps.compressToWebp(bitmap, quality),
+            )
+            if (chunks.size <= limit) return CompressedFrame(chunks, quality)
+            if (smallest.isEmpty() || chunks.size < smallest.size) {
+                smallest = chunks
+                smallestQuality = quality
+            }
+            quality = FRAME_QUALITY_LADDER.firstOrNull { candidate -> candidate < quality }
+                ?: return CompressedFrame(smallest, smallestQuality)
         }
-        return smallest
     }
+
+    private class CompressedFrame(val chunks: ByteArray, val quality: Int)
 
     private fun muxWithinBudget(
         chunks: List<ByteArray>,
@@ -137,8 +181,12 @@ class VideoStickerEncoder(private val context: Context) {
             val selected = chunks.filterIndexed { index, _ -> index % stride == 0 }
             if (selected.size < MIN_FRAMES) break
 
-            val perFrame = frameDurationMs * stride
-            val lastDuration = (clipMs - perFrame * (selected.size - 1)).coerceIn(1, perFrame)
+            // WhatsApp drops animated stickers whose frames run faster than ~8-10 ms, so no
+            // ANMF duration may ever fall below MIN_ANIMATED_FRAME_DURATION_MS.
+            val perFrame = (frameDurationMs * stride)
+                .coerceAtLeast(StickerSpec.MIN_ANIMATED_FRAME_DURATION_MS)
+            val lastDuration = (clipMs - perFrame * (selected.size - 1))
+                .coerceIn(StickerSpec.MIN_ANIMATED_FRAME_DURATION_MS, perFrame)
             val frames = selected.mapIndexed { index, chunk ->
                 val duration = if (index == selected.lastIndex) lastDuration else perFrame
                 AnimatedWebpEncoder.Frame(chunk, duration)
@@ -158,6 +206,10 @@ class VideoStickerEncoder(private val context: Context) {
 
     private companion object {
         const val MIN_FRAMES = 2
+        const val START_QUALITY = 70
+        const val LOW_START_QUALITY = 55
+        const val LOW_BUDGET_THRESHOLD_BYTES = 8_000
+        const val BUDGET_TOLERANCE = 1.15
         val FRAME_QUALITY_LADDER = intArrayOf(70, 60, 50, 42, 34, 26, 18, 12)
     }
 }

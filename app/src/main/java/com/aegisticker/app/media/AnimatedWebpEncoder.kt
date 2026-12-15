@@ -1,5 +1,6 @@
 package com.aegisticker.app.media
 
+import com.aegisticker.app.validation.StickerSpec
 import java.io.ByteArrayOutputStream
 
 private const val MAX_UINT24 = 0xFFFFFF
@@ -167,5 +168,33 @@ class AnimatedWebpEncoder(
         out.write(payload)
         if (payload.size and 1 == 1) out.write(0)
         return out.toByteArray()
+    }
+
+    companion object {
+
+        /**
+         * Wraps a static WebP into a valid animated WebP that shows the same picture for
+         * [frameCount] frames of [frameDurationMs].
+         *
+         * WhatsApp rejects a pack flagged as `animated_sticker_pack=1` as soon as one of its
+         * stickers is static, so a mixed pack must be made homogeneous. Re-using the already
+         * encoded image chunks keeps this cheap: no re-compression, only a new container.
+         */
+        fun wrapStaticAsAnimated(
+            staticWebp: ByteArray,
+            frameDurationMs: Int = StickerSpec.STATIC_FRAME_DURATION_MS,
+            frameCount: Int = StickerSpec.STATIC_FRAME_COUNT,
+        ): ByteArray {
+            require(WebpChunks.isWebp(staticWebp)) { "Not a RIFF/WEBP file" }
+            require(!WebpChunks.isAnimated(staticWebp)) { "The WebP file is already animated" }
+            val dimensions = WebpChunks.imageDimensions(staticWebp)
+                ?: error("Cannot read the dimensions of the static WebP file")
+            val imageChunks = WebpChunks.extractImageChunks(staticWebp)
+            val duration = frameDurationMs.coerceAtLeast(StickerSpec.MIN_ANIMATED_FRAME_DURATION_MS)
+            val frames = List(frameCount.coerceAtLeast(2)) {
+                Frame(imageChunks = imageChunks, durationMs = duration)
+            }
+            return AnimatedWebpEncoder(dimensions[0], dimensions[1]).encode(frames)
+        }
     }
 }

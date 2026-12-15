@@ -24,14 +24,32 @@ object StickerSpec {
     /** Tray icon is a 96x96 PNG. */
     const val TRAY_ICON_SIZE = 96
 
-    /** Animated stickers are capped around 6 seconds. */
-    const val MAX_ANIMATED_DURATION_MS = 6_000
+    /** Animated stickers are capped at 5 seconds, which is 50 frames at [ANIMATED_FPS]. */
+    const val MAX_ANIMATED_DURATION_MS = 5_000
 
-    /** Target frame rate for animated stickers. */
-    const val ANIMATED_FPS = 15
+    /**
+     * Target frame rate for animated stickers. 10 fps still looks smooth on WhatsApp and
+     * needs a third fewer frames (and `Bitmap.compress` calls) than 15 fps.
+     */
+    const val ANIMATED_FPS = 10
 
-    /** Frame duration used by the animated encoder at 15 fps. */
+    /** Frame duration used by the animated encoder at [ANIMATED_FPS]. */
     const val FRAME_DURATION_MS = 1_000 / ANIMATED_FPS
+
+    /**
+     * Shortest frame WhatsApp accepts in an animated WebP. Anything below 8-10 ms is
+     * rejected, so every ANMF duration is clamped to at least this value.
+     */
+    const val MIN_ANIMATED_FRAME_DURATION_MS = 16
+
+    /** A static sticker promoted to animation holds still for this long... */
+    const val STATIC_FRAME_DURATION_MS = 500
+
+    /** ...and is repeated this many times, so 2 x 500 ms = a 1000 ms "animation". */
+    const val STATIC_FRAME_COUNT = 2
+
+    /** Total duration of a static sticker wrapped as an animated WebP. */
+    const val STATIC_ANIMATION_DURATION_MS = STATIC_FRAME_DURATION_MS * STATIC_FRAME_COUNT
 
     const val MAX_PACK_NAME_LENGTH = 128
     const val MAX_IDENTIFIER_LENGTH = 128
